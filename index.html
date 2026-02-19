@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafePath Analytics</title>
+
+  <!-- MapLibre GL JS -->
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+  <link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
+
+  <!-- Compatibility shim: Mapbox GL Draw expects window.mapboxgl -->
+  <script>window.mapboxgl = maplibregl;</script>
+
+  <!-- Mapbox GL Draw -->
+  <script src="https://unpkg.com/@mapbox/mapbox-gl-draw@1.5.1/dist/mapbox-gl-draw.js"></script>
+  <link href="https://unpkg.com/@mapbox/mapbox-gl-draw@1.5.1/dist/mapbox-gl-draw.css" rel="stylesheet">
+
+  <!-- Turf.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"></script>
+
+  <!-- App styles -->
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+<body>
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar">
+    <header class="sidebar-header">
+      <h1 class="logo">🛡️ SafePath</h1>
+      <button id="sidebar-toggle" class="sidebar-toggle" title="Toggle sidebar">☰</button>
+    </header>
+
+    <!-- Zone Controls -->
+    <section class="panel">
+      <h2 class="panel-title">Зони небезпеки</h2>
+
+      <div class="btn-group">
+        <button id="btn-draw-polygon" class="btn btn-outline" title="Намалювати полігон">
+          ▰ Полігон
+        </button>
+        <button id="btn-draw-point" class="btn btn-outline" title="Поставити точку + буфер">
+          ● Точка + буфер
+        </button>
+      </div>
+
+      <div class="form-group buffer-radius-group" id="buffer-radius-group">
+        <label for="buffer-radius">
+          ● Радіус буфера: <span id="radius-value">500</span> м
+        </label>
+        <input type="range" id="buffer-radius" min="100" max="5000" step="50" value="500">
+        <span class="hint" id="buffer-radius-hint">Кожна зона має власний радіус. Оберіть зону, щоб змінити.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="risk-level">Рівень ризику</label>
+        <select id="risk-level">
+          <option value="high">🔴 Високий (High)</option>
+          <option value="medium">🟠 Середній (Medium)</option>
+          <option value="low">🟡 Низький (Low)</option>
+        </select>
+      </div>
+
+      <div class="btn-group">
+        <button id="btn-delete-zone" class="btn btn-danger" title="Видалити вибрану зону">
+          🗑 Видалити зону
+        </button>
+        <button id="btn-delete-all-zones" class="btn btn-danger-outline" title="Видалити всі зони">
+          ✕ Очистити все
+        </button>
+      </div>
+    </section>
+
+    <!-- Route Controls -->
+    <section class="panel">
+      <h2 class="panel-title">Маршрут</h2>
+
+      <div class="btn-group">
+        <button id="btn-route-mode" class="btn btn-outline" title="Режим прокладання маршруту">
+          📍 Прокласти маршрут
+        </button>
+        <button id="btn-route-done" class="btn btn-outline" style="display:none;" title="Завершити додавання точок">
+          ✓ Готово
+        </button>
+      </div>
+
+      <div id="waypoint-list" class="waypoint-list">
+        <p class="hint">Точок немає</p>
+      </div>
+
+      <div class="btn-group">
+        <button id="btn-undo-waypoint" class="btn btn-outline" disabled title="Видалити останню точку">
+          ↩ Скасувати точку
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label for="route-profile">Профіль</label>
+        <select id="route-profile">
+          <option value="driving">🚗 Авто</option>
+          <option value="bike">🚲 Велосипед</option>
+          <option value="foot">🚶 Пішки</option>
+        </select>
+      </div>
+
+      <button id="btn-clear-route" class="btn btn-danger-outline" disabled>
+        ✕ Очистити маршрут
+      </button>
+    </section>
+
+    <!-- Analysis Panel -->
+    <section class="panel" id="analysis-panel" style="display:none;">
+      <h2 class="panel-title">📊 Аналіз ризику</h2>
+
+      <div class="stat-row">
+        <span class="stat-label">Загальна відстань:</span>
+        <span class="stat-value" id="stat-total-dist">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">У зоні 🔴 High:</span>
+        <span class="stat-value stat-high" id="stat-high">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">У зоні 🟠 Medium:</span>
+        <span class="stat-value stat-medium" id="stat-medium">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">У зоні 🟡 Low:</span>
+        <span class="stat-value stat-low" id="stat-low">—</span>
+      </div>
+      <div class="stat-row stat-verdict">
+        <span class="stat-label">Вердикт:</span>
+        <span class="stat-value" id="stat-verdict">—</span>
+      </div>
+    </section>
+
+    <!-- Data I/O -->
+    <section class="panel">
+      <h2 class="panel-title">💾 Дані</h2>
+      <div class="btn-group">
+        <button id="btn-export" class="btn btn-outline">⬇ Експорт зон</button>
+        <label class="btn btn-outline btn-file">
+          ⬆ Імпорт зон
+          <input type="file" id="btn-import" accept=".geojson,.json" hidden>
+        </label>
+      </div>
+    </section>
+
+    <!-- Attribution -->
+    <footer class="sidebar-footer">
+      <small>
+        Tiles © <a href="https://www.openstreetmap.org/copyright" target="_blank">OSM</a> |
+        Routing © <a href="http://project-osrm.org" target="_blank">OSRM</a> |
+        Map engine: <a href="https://maplibre.org" target="_blank">MapLibre</a>
+      </small>
+    </footer>
+  </aside>
+
+  <!-- Floating sidebar toggle (visible when sidebar collapsed) -->
+  <button id="sidebar-toggle-float" class="sidebar-toggle-float" title="Показати панель">☰</button>
+
+  <!-- Map container -->
+  <div id="map"></div>
+
+  <!-- Info box overlay -->
+  <div id="info-box" class="info-box" style="display:none;">
+    <span id="info-box-text"></span>
+    <button id="info-box-close" class="info-box-close" title="Закрити">✕</button>
+  </div>
+
+  <!-- Legend overlay -->
+  <div id="legend" class="legend">
+    <strong>Легенда</strong>
+    <div class="legend-item"><span class="legend-color" style="background:rgba(255,0,0,0.5)"></span> High</div>
+    <div class="legend-item"><span class="legend-color" style="background:rgba(255,165,0,0.5)"></span> Medium</div>
+    <div class="legend-item"><span class="legend-color" style="background:rgba(255,255,0,0.6)"></span> Low</div>
+    <div class="legend-item"><span class="legend-color legend-line" style="background:#3b82f6"></span> Маршрут</div>
+    <div class="legend-item"><span class="legend-color legend-line" style="background:#ef4444"></span> Небезпечна ділянка</div>
+  </div>
+
+  <!-- Loading spinner -->
+  <div id="loading" class="loading-overlay" style="display:none;">
+    <div class="spinner"></div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- App scripts (order matters — modules first, app.js last) -->
+  <script src="js/ui.js"></script>
+  <script src="js/dangerZones.js"></script>
+  <script src="js/routing.js"></script>
+  <script src="js/riskEngine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

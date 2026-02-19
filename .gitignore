@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+._*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Project-specific exclusions
+data/
+demo-data/
+description.md
